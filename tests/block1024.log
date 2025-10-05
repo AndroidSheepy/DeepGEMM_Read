@@ -1,0 +1,62 @@
+NVRTC version: (12, 8)
+Library path:
+ > ['/home/ubuntu/DeepGEMM/deep_gemm']
+
+Testing grouped masked GEMM:
+[jqruan] m_padding is:  1024
+have 1024 execute 1024 p:0
+[jqruan] block num:  112
+[jqruan] best block m:  256 best block n:  56 m:  1024 n:  1536 num_groups:  1
+[jqruan] wave num:  1
+[jqruan] sm_uesd:  112
+
+ > Performance (num_groups=1, masked_m_sample_sum =1024, n=1536, k=2048):   15 us | throughput:  429 TFLOPS, 
+have 2048 execute 2048 p:0
+[jqruan] block num:  112
+[jqruan] best block m:  256 best block n:  112 m:  1024 n:  1536 num_groups:  2
+[jqruan] wave num:  1
+[jqruan] sm_uesd:  112
+
+ > Performance (num_groups=2, masked_m_sample_sum =2048, n=1536, k=2048):   23 us | throughput:  554 TFLOPS, 
+have 4096 execute 4096 p:0
+[jqruan] block num:  224
+[jqruan] best block m:  256 best block n:  112 m:  1024 n:  1536 num_groups:  4
+[jqruan] wave num:  2
+[jqruan] sm_uesd:  112
+
+ > Performance (num_groups=4, masked_m_sample_sum =4096, n=1536, k=2048):   45 us | throughput:  573 TFLOPS, 
+have 8192 execute 8192 p:0
+[jqruan] block num:  448
+[jqruan] best block m:  256 best block n:  112 m:  1024 n:  1536 num_groups:  8
+[jqruan] wave num:  4
+[jqruan] sm_uesd:  112
+
+ > Performance (num_groups=8, masked_m_sample_sum =8192, n=1536, k=2048):   88 us | throughput:  584 TFLOPS, 
+have 16384 execute 16384 p:0
+[jqruan] block num:  768
+[jqruan] best block m:  256 best block n:  128 m:  1024 n:  1536 num_groups:  16
+[jqruan] wave num:  7
+[jqruan] sm_uesd:  110
+
+ > Performance (num_groups=16, masked_m_sample_sum =16384, n=1536, k=2048):  131 us | throughput:  785 TFLOPS, 
+have 32768 execute 32768 p:0
+[jqruan] block num:  1536
+[jqruan] best block m:  256 best block n:  128 m:  1024 n:  1536 num_groups:  32
+[jqruan] wave num:  14
+[jqruan] sm_uesd:  110
+
+ > Performance (num_groups=32, masked_m_sample_sum =32768, n=1536, k=2048):  246 us | throughput:  839 TFLOPS, 
+have 65536 execute 65536 p:0
+[jqruan] block num:  3072
+[jqruan] best block m:  256 best block n:  128 m:  1024 n:  1536 num_groups:  64
+[jqruan] wave num:  27
+[jqruan] sm_uesd:  114
+
+ > Performance (num_groups=64, masked_m_sample_sum =65536, n=1536, k=2048):  478 us | throughput:  863 TFLOPS, 
+have 131072 execute 131072 p:0
+[jqruan] block num:  6144
+[jqruan] best block m:  256 best block n:  128 m:  1024 n:  1536 num_groups:  128
+[jqruan] wave num:  54
+[jqruan] sm_uesd:  114
+
+ > Performance (num_groups=128, masked_m_sample_sum =131072, n=1536, k=2048):  952 us | throughput:  866 TFLOPS, 

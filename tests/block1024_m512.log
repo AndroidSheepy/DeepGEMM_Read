@@ -1,0 +1,11 @@
+NVRTC version: (12, 8)
+Library path:
+ > ['/home/ubuntu/DeepGEMM/deep_gemm']
+
+Testing grouped masked GEMM:
+[jqruan] m_padding is:  1024
+have 1024 execute 1024 p:0
+[jqruan] block num:  96
+[jqruan] best block m:  512 best block n:  32 m:  1024 n:  1536 num_groups:  1
+[jqruan] wave num:  1
+[jqruan] sm_uesd:  96

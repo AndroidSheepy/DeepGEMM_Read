@@ -1,0 +1,56 @@
+NVRTC version: (12, 8)
+Library path:
+ > ['/home/ubuntu/DeepGEMM/deep_gemm']
+
+Testing grouped masked GEMM:
+[jqruan] m_padding is:  2048
+have 4000 execute 4000 p:0
+[jqruan] block num:  1200
+[jqruan] best block m:  64 best block n:  160 m:  34 n:  1536 num_groups:  120
+[jqruan] wave num:  11
+[jqruan] sm_uesd:  110
+[jqruan] best_memory config:  (136384, 64, 0)
+[jqruan] real sm num used:  110
+
+[jqruan] real sm num used:  110
+ > Performance (num_groups=120, masked_m_sample_sum =4000, n=1536, k=2048):  259 us | throughput:   97 TFLOPS, 
+have 8000 execute 8000 p:0
+[jqruan] block num:  1270
+[jqruan] best block m:  64 best block n:  160 m:  63 n:  1536 num_groups:  127
+[jqruan] wave num:  12
+[jqruan] sm_uesd:  106
+[jqruan] best_memory config:  (136384, 64, 0)
+[jqruan] real sm num used:  106
+
+[jqruan] real sm num used:  106
+ > Performance (num_groups=127, masked_m_sample_sum =8000, n=1536, k=2048):  269 us | throughput:  187 TFLOPS, 
+have 16000 execute 16000 p:0
+[jqruan] block num:  1280
+[jqruan] best block m:  128 best block n:  160 m:  125 n:  1536 num_groups:  128
+[jqruan] wave num:  12
+[jqruan] sm_uesd:  107
+[jqruan] best_memory config:  (190656, 64, 0)
+[jqruan] real sm num used:  107
+
+[jqruan] real sm num used:  107
+ > Performance (num_groups=128, masked_m_sample_sum =16000, n=1536, k=2048):  323 us | throughput:  312 TFLOPS, 
+have 32000 execute 32000 p:0
+[jqruan] block num:  1536
+[jqruan] best block m:  256 best block n:  128 m:  250 n:  1536 num_groups:  128
+[jqruan] wave num:  14
+[jqruan] sm_uesd:  110
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  110
+
+[jqruan] real sm num used:  110
+ > Performance (num_groups=128, masked_m_sample_sum =32000, n=1536, k=2048):  430 us | throughput:  468 TFLOPS, 
+have 64000 execute 64000 p:0
+[jqruan] block num:  3072
+[jqruan] best block m:  256 best block n:  128 m:  500 n:  1536 num_groups:  128
+[jqruan] wave num:  27
+[jqruan] sm_uesd:  114
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  114
+
+[jqruan] real sm num used:  114
+ > Performance (num_groups=128, masked_m_sample_sum =64000, n=1536, k=2048):  635 us | throughput:  634 TFLOPS, 

@@ -1,0 +1,126 @@
+NVRTC version: (12, 8)
+Library path:
+ > ['/home/ubuntu/DeepGEMM/deep_gemm']
+
+Testing grouped masked GEMM:
+[jqruan] m_padding is:  64
+have 640 execute 640 p:0
+[jqruan] block num:  100
+[jqruan] best block m:  64 best block n:  160 m:  64 n:  1536 num_groups:  10
+[jqruan] wave num:  1
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (136384, 64, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum = 640, n=1536, k=2048):   29 us | throughput:  137 TFLOPS, 
+[jqruan] m_padding is:  128
+have 1280 execute 1280 p:0
+[jqruan] block num:  100
+[jqruan] best block m:  128 best block n:  160 m:  128 n:  1536 num_groups:  10
+[jqruan] wave num:  1
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (190656, 64, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =1280, n=1536, k=2048):   32 us | throughput:  252 TFLOPS, 
+[jqruan] m_padding is:  256
+have 2560 execute 2560 p:0
+[jqruan] block num:  200
+[jqruan] best block m:  128 best block n:  160 m:  256 n:  1536 num_groups:  10
+[jqruan] wave num:  2
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (190656, 64, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =2560, n=1536, k=2048):   36 us | throughput:  447 TFLOPS, 
+[jqruan] m_padding is:  512
+have 5120 execute 5120 p:0
+[jqruan] block num:  300
+[jqruan] best block m:  256 best block n:  104 m:  512 n:  1536 num_groups:  10
+[jqruan] wave num:  3
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (194736, 0, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =5120, n=1536, k=2048):   63 us | throughput:  514 TFLOPS, 
+[jqruan] m_padding is:  1024
+have 10240 execute 10240 p:0
+[jqruan] block num:  480
+[jqruan] best block m:  256 best block n:  128 m:  1024 n:  1536 num_groups:  10
+[jqruan] wave num:  5
+[jqruan] sm_uesd:  96
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =10240, n=1536, k=2048):   92 us | throughput:  699 TFLOPS, 
+[jqruan] m_padding is:  2048
+have 20480 execute 20480 p:0
+[jqruan] block num:  960
+[jqruan] best block m:  256 best block n:  128 m:  2048 n:  1536 num_groups:  10
+[jqruan] wave num:  10
+[jqruan] sm_uesd:  96
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =20480, n=1536, k=2048):  163 us | throughput:  790 TFLOPS, 
+[jqruan] m_padding is:  4096
+have 40960 execute 40960 p:0
+[jqruan] block num:  1920
+[jqruan] best block m:  256 best block n:  128 m:  4096 n:  1536 num_groups:  10
+[jqruan] wave num:  20
+[jqruan] sm_uesd:  96
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =40960, n=1536, k=2048):  312 us | throughput:  825 TFLOPS, 
+[jqruan] m_padding is:  8192
+have 81920 execute 81920 p:0
+[jqruan] block num:  3840
+[jqruan] best block m:  256 best block n:  128 m:  8192 n:  1536 num_groups:  10
+[jqruan] wave num:  39
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =81920, n=1536, k=2048):  605 us | throughput:  852 TFLOPS, 
+[jqruan] m_padding is:  16384
+have 163840 execute 163840 p:0
+[jqruan] block num:  7680
+[jqruan] best block m:  256 best block n:  128 m:  16384 n:  1536 num_groups:  10
+[jqruan] wave num:  77
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =163840, n=1536, k=2048): 1196 us | throughput:  862 TFLOPS, 
+[jqruan] m_padding is:  32768
+have 327680 execute 327680 p:0
+[jqruan] block num:  15360
+[jqruan] best block m:  256 best block n:  128 m:  32768 n:  1536 num_groups:  10
+[jqruan] wave num:  154
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =327680, n=1536, k=2048): 2433 us | throughput:  847 TFLOPS, 
+[jqruan] m_padding is:  65536
+have 655360 execute 655360 p:0
+[jqruan] block num:  30720
+[jqruan] best block m:  256 best block n:  128 m:  65536 n:  1536 num_groups:  10
+[jqruan] wave num:  308
+[jqruan] sm_uesd:  100
+[jqruan] best_memory config:  (216176, 128, 0)
+[jqruan] real sm num used:  100
+
+[jqruan] real sm num used:  100
+ > Performance (num_groups=10, masked_m_sample_sum =655360, n=1536, k=2048): 4913 us | throughput:  839 TFLOPS, 

@@ -69,6 +69,8 @@ def m_grouped_gemm_fp8_fp8_bf16_nt_contiguous(lhs: Tuple[torch.Tensor, torch.Ten
     num_tma_threads = 128
     num_math_threads_per_group = 128
 
+    # print("[jqruan] block_m is: ",block_m, "num_sms is: ",num_sms)
+
     tensor_map_a = make_2d_tma_a_desc(GemmType.GroupedContiguous, lhs, m, k, k, block_m, block_k, num_groups)
     tensor_map_b = make_2d_tma_b_desc(GemmType.GroupedContiguous, rhs, n, k, k, block_n, block_k, num_groups)
     tensor_map_d = make_2d_tma_d_desc(GemmType.GroupedContiguous, out, m, n, n, block_m, block_n, num_groups, smem_config[1])
@@ -157,8 +159,15 @@ def m_grouped_gemm_fp8_fp8_bf16_nt_masked(lhs: Tuple[torch.Tensor, torch.Tensor]
 
     # Auto-tuning with compilation
     num_sms = get_num_sms()
+    #fix_sm_num =70
+    #num_sms = fix_sm_num  #! temporarily set sm num to 1
+
     num_sms, block_m, block_n, num_stages, tma_multicast_config, smem_config = get_best_configs(
         expected_m, n, k, num_groups, num_sms, is_grouped_masked=True)
+
+    #num_sms = fix_sm_num
+    print("[jqruan] real sm num used: ", num_sms)
+
 
     # Extra checks for TMA store
     if num_groups > 1 and m > block_m:
@@ -167,6 +176,8 @@ def m_grouped_gemm_fp8_fp8_bf16_nt_masked(lhs: Tuple[torch.Tensor, torch.Tensor]
     block_k = 128
     num_tma_threads = 128
     num_math_threads_per_group = 128
+
+    #print("[jqruan] block_m is: ",block_m, "block_n is: ",block_n,"num_sms is: ",num_sms,"tma_multicast_config: ",tma_multicast_config," smem_config: ",smem_config)
 
     tensor_map_a = make_2d_tma_a_desc(GemmType.GroupedMasked, lhs, m, k, k, block_m, block_k, num_groups)
     tensor_map_b = make_2d_tma_b_desc(GemmType.GroupedMasked, rhs, n, k, k, block_n, block_k, num_groups)

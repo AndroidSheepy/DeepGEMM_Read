@@ -73,10 +73,14 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
         Tuple[int, int, int, int, Tuple[int, bool], Tuple[int, int, int]]:
     if not is_grouped_contiguous:
         block_ms = (64, 128, ) + ((256, ) if not is_fp32_out else ())
-    else:
+        #block_ms = (128,)  #todo modify here
+    else:  #* [jqruan] for contiguous only use 128
         block_ms = (get_m_alignment_for_contiguous_layout(), )
     block_ns = tuple(range(16, 129, 8)) + ((136, 152, ) if is_wgrad else (144, 160, ))
+
+    # block_ns = (128,)  # todo AD-Hoc Code
     
+
     # Avoid bank conflicts for FP32 output
     if is_fp32_out:
         block_ns = [x for x in block_ns if x % 16 == 8]
@@ -85,22 +89,23 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
     get_num_waves = lambda bm, bn: (ceil_div(ceil_div(m, bm) * ceil_div(n, bn) * num_groups, num_sms) if bm else None)
     get_last_wave_util = lambda bm, bn: fix_wave_saturate((ceil_div(m, bm) * ceil_div(n, bn) * num_groups) % num_sms)
 
-    # Decide block sizes by waves
-    best_block_m, best_block_n = None, None
+    #* Decide block sizes by waves
+    best_block_m, best_block_n = None, None  #* [jqruan] store the best search result
     for block_m in block_ms:
         # NOTES: the block sizes cannot be too large, so at least one dim less than 128
+        #* [jqruan] filter the size of block_n
         for block_n in filter(lambda bn: block_m <= 128 or bn <= 128, block_ns):
             success = False
             num_waves, best_num_waves = get_num_waves(block_m, block_n), get_num_waves(best_block_m, best_block_n)
             if best_block_m is None or best_block_n is None:
-                success = True
+                success = True  #* update the best value
             elif num_waves < best_num_waves:
-                success = True
+                success = True  #? the smaller wave the better? 
             elif num_waves == best_num_waves:
                 # Check last wave utilization
                 util = get_last_wave_util(block_m, block_n)
                 best_util = get_last_wave_util(best_block_m, best_block_n)
-                success = util > best_util
+                success = util > best_util  #* more SM used in the last wave the better
                 if util == best_util:
                     # Case 1: same `block_m`, smaller `block_n` (wasted)
                     success |= block_m == best_block_m and block_n < best_block_n
@@ -113,12 +118,13 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
 
     # Always pick the longest one
     # NOTES: for double B scales, the best number of stages may be reduced
+    #* capacity means shared memory size
     best_num_stages, best_smem_config, sm90_capacity = None, None, 232448
     stage_candidates = tuple(filter(lambda s: s <= max(k // 128, 1), (8, 7, 6, 5, 4, 3, 2, 1)))
     if 128 % best_block_n != 0 and 128 // math.gcd(128, best_block_n) <= 4:
         # Unrolling both stages and `num_former_iters` will cause large code size
         stage_candidates = tuple(filter(lambda s: s <= max(k // 128, 1), (4, 3, 2, 1)))
-    for num_stages in stage_candidates:
+    for num_stages in stage_candidates: #* from large to small
         best_smem_config = get_smem_config(num_stages, k, best_block_m, best_block_n, is_fp32_out=is_fp32_out, is_wgrad=is_wgrad)
         if best_smem_config[0] <= sm90_capacity:
             best_num_stages = num_stages
@@ -143,9 +149,18 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
     # Recompute the minimal number of SMs required
     # NOTES: less L2 cache usage and less GPU frequency drop
     num_waves = get_num_waves(best_block_m, best_block_n)
+    
+    print("[jqruan] block num: ",ceil_div(m, best_block_m) * ceil_div(n, best_block_n) * num_groups)
+    print("[jqruan] best block m: ",best_block_m, "best block n: ",best_block_n, "m: ",m,"n: ",n,"num_groups: ",num_groups)
+    print("[jqruan] wave num: ",num_waves)
+
     num_min_sms = ceil_div(ceil_div(m, best_block_m) * ceil_div(n, best_block_n) * num_groups, num_waves)
     num_min_sms = ceil_div(num_min_sms, best_tma_multicast_config[0]) * best_tma_multicast_config[0]
     assert num_min_sms <= num_sms
+
+    print("[jqruan] sm_uesd: ", num_min_sms)
+    print("[jqruan] best_memory config: ", best_smem_config)
+
 
     return num_min_sms, best_block_m, best_block_n, best_num_stages, best_tma_multicast_config, best_smem_config
 

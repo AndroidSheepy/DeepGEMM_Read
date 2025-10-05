@@ -69,13 +69,15 @@ struct Scheduler {
                                                            uint32_t& m_block_idx, uint32_t& n_block_idx) {
         DG_STATIC_ASSERT(kNum1DBlocksPerGroup % kNumTMAMulticast == 0, "Invalid group size");
 
+        //* [jqruan] optimization for L2 Cache
         // Swizzle for better L2 usages
         auto primary_num_blocks = kIsTMAMulticastOnA ? kNumNBlocks : num_m_blocks;
         auto secondary_num_blocks = kIsTMAMulticastOnA ? num_m_blocks : kNumNBlocks;
         auto num_blocks_per_group = secondary_num_blocks * kNum1DBlocksPerGroup;
         auto group_idx = block_idx / num_blocks_per_group;
-        auto first_block_idx = group_idx * kNum1DBlocksPerGroup;
+        auto first_block_idx = group_idx * kNum1DBlocksPerGroup; //* [jqruan] the first block idx of this group
         auto in_group_idx = block_idx % num_blocks_per_group;
+        //* [jqruan] check the edge on primary dim
         num_blocks_in_group = min(kNum1DBlocksPerGroup, primary_num_blocks - first_block_idx);
 
         // Fix unaligned TMA multicast

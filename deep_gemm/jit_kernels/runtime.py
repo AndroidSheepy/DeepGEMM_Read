@@ -61,14 +61,15 @@ def make_2d_tma_copy_desc(t: torch.Tensor,
                           gmem_dims: Tuple[cbd.cuuint64_t, cbd.cuuint64_t], gmem_outer_stride: cbd.cuuint64_t,
                           smem_dims: Tuple[cbd.cuuint32_t, cbd.cuuint32_t],
                           swizzle_type: cbd.CUtensorMapSwizzle) -> cbd.CUtensorMap:
+    #* [jqruan] swizzle type is on by default
     tensor_dtype = tmap_type_map[t.dtype]
     res, tensor_map = cbd.cuTensorMapEncodeTiled(
         tensor_dtype,
         2,
         t.data_ptr(),
-        gmem_dims,
+        gmem_dims,  #* [jqruan] global dim
         (gmem_outer_stride,),
-        smem_dims,
+        smem_dims,  #* [jqruan] box dim 
         (cbd.cuuint32_t(1), cbd.cuuint32_t(1)),
         cbd.CUtensorMapInterleave.CU_TENSOR_MAP_INTERLEAVE_NONE,
         swizzle_type,
@@ -85,6 +86,7 @@ def make_2d_tma_desc(t: torch.Tensor,
                      gmem_inner_dim: int, gmem_outer_dim: int, gmem_outer_stride: int,
                      smem_inner_dim: int, smem_outer_dim: int,
                      swizzle_type: cbd.CUtensorMapSwizzle = cbd.CUtensorMapSwizzle.CU_TENSOR_MAP_SWIZZLE_128B) -> cbd.CUtensorMap:
+    #* inner = block_k, outer = block_m
     gmem_dim = (cbd.cuuint64_t(gmem_inner_dim), cbd.cuuint64_t(gmem_outer_dim))
     smem_dim = (cbd.cuuint32_t(smem_inner_dim), cbd.cuuint32_t(smem_outer_dim))
     return make_2d_tma_copy_desc(t, gmem_dim, cbd.cuuint64_t(gmem_outer_stride * t.element_size()), smem_dim, swizzle_type)
@@ -94,6 +96,7 @@ def make_2d_tma_a_desc(gemm_type: GemmType, t: torch.Tensor,
                        shape_m: int, shape_k: int, m_stride: int,
                        block_m: int, block_k: int,
                        num_groups: int) -> cbd.CUtensorMap:
+    #* [jqruan] m_stride equals to shape_k
     return make_2d_tma_desc(t,
                             shape_k, shape_m * (num_groups if gemm_type == GemmType.GroupedMasked else 1), m_stride,
                             block_k, block_m)
@@ -139,6 +142,7 @@ class FP8GemmRuntime(Runtime):
 
     @staticmethod
     def generate(kwargs: Dict[str, Any]) -> str:
+        #* [jqruan] acts as a code file
         code = f'''
 #ifdef __CUDACC_RTC__
 #include <deep_gemm/nvrtc_std.cuh>
@@ -188,7 +192,7 @@ static void __instantiate_kernel() {{
         assert result == cbd.CUresult.CUDA_SUCCESS, f'Failed to set max dynamic shared memory size: {result}'
 
         attr_val = cbd.CUlaunchAttributeValue()
-        attr_val.clusterDim.x = kwargs['NUM_TMA_MULTICAST']
+        attr_val.clusterDim.x = kwargs['NUM_TMA_MULTICAST']  #! [jqruan] setup block cluster based on TMA multicast
         attr_val.clusterDim.y = 1
         attr_val.clusterDim.z = 1
         attr = cbd.CUlaunchAttribute()

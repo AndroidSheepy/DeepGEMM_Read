@@ -34,7 +34,7 @@ template <uint32_t SHAPE_N, uint32_t SHAPE_K,
           uint32_t kSwizzleDMode,
           uint32_t kNumGroups, uint32_t kNumStages,
           uint32_t kNumTMAThreads, uint32_t kNumMathThreadsPerGroup,
-          uint32_t kNumTMAMulticast, bool kIsTMAMulticastOnA,
+          uint32_t kNumTMAMulticast, bool kIsTMAMulticastOnA,  //* [jqruan] enable TMA multicast
           GemmType kGemmType>
 __global__ void __launch_bounds__(get_num_threads_per_sm<kNumTMAThreads, kNumMathThreadsPerGroup>(BLOCK_M), 1)
 fp8_gemm_kernel(float* scales_b, int* grouped_layout,
@@ -55,15 +55,18 @@ fp8_gemm_kernel(float* scales_b, int* grouped_layout,
 
     // Shared memory
     static constexpr int kMustUseUniformedScaleB = (BLOCK_K % BLOCK_N == 0);
+    //* D means output matrix
     static constexpr uint32_t SMEM_D_SIZE = BLOCK_M * (BLOCK_N + BLOCK_N_PADDING) * sizeof(__nv_bfloat16);
     static constexpr uint32_t SMEM_A_SIZE_PER_STAGE = BLOCK_M * BLOCK_K * sizeof(__nv_fp8_e4m3);
-    static constexpr uint32_t SMEM_B_SIZE_PER_STAGE = BLOCK_N * BLOCK_K * sizeof(__nv_fp8_e4m3);
+    static constexpr uint32_t SMEM_B_SIZE_PER_STAGE = BLOCK_N * BLOCK_K * sizeof(__nv_fp8_e4m3); //* [jqruan] actual block size for computation
     static constexpr uint32_t SMEM_SCALES_A_SIZE_PER_STAGE = BLOCK_M * sizeof(float);
     static constexpr uint32_t SHAPE_K_SCALES = ceil_div(SHAPE_K, BLOCK_K);
     static constexpr uint32_t SMEM_SCALES_B_SIZE = ceil_div<uint32_t>(SHAPE_K_SCALES * (kMustUseUniformedScaleB ? 1 : 2) * sizeof(float), sizeof(Barrier)) * sizeof(Barrier);
 
     // Configs
-    constexpr uint32_t kFullKOfAllStages = kNumStages * BLOCK_K;
+    //* [jqruan] how many lines of K dim pipline can handle over at one time
+    constexpr uint32_t kFullKOfAllStages = kNumStages * BLOCK_K;   
+    //* [jqruan] kNumThreads means the total num of threads
     constexpr uint32_t kNumThreads = get_num_threads_per_sm<kNumTMAThreads, kNumMathThreadsPerGroup>(BLOCK_M);
     constexpr uint32_t kNumMathThreads = kNumThreads - kNumTMAThreads;
     constexpr uint32_t kNumIterations = ceil_div(SHAPE_K, kFullKOfAllStages);
@@ -88,7 +91,7 @@ fp8_gemm_kernel(float* scales_b, int* grouped_layout,
     extern __shared__ __align__(1024) uint8_t smem_buffer[];
     DG_STATIC_ASSERT(SMEM_D_SIZE % 1024 == 0, "Shared memory of A/B must be aligned to 1024 bytes");
 
-    // Data on shared memory
+    //* [jqruan] Data on shared memory for pipeline stages
     auto smem_d = reinterpret_cast<__nv_bfloat16*>(smem_buffer);
     __nv_fp8_e4m3* smem_a[kNumStages];
     __nv_fp8_e4m3* smem_b[kNumStages];
@@ -96,8 +99,8 @@ fp8_gemm_kernel(float* scales_b, int* grouped_layout,
     float* smem_scales_b;
 
     // TMA Barrier for both divisible and non-divisible cases
-    Barrier* full_barriers[kNumStages];
-    Barrier* empty_barriers[kNumStages];
+    Barrier* full_barriers[kNumStages];  //* [jqruan] stage producer
+    Barrier* empty_barriers[kNumStages]; //* consumer
 
     // Fill shared memory pointers
     #pragma unroll
@@ -135,7 +138,7 @@ fp8_gemm_kernel(float* scales_b, int* grouped_layout,
     // Synchronize all threads to make barrier visible in normal memory model
     (kNumTMAMulticast > 1) ? cute::cluster_sync() : __syncthreads();
 
-    // For pipeline unrolling
+    //todo For pipeline unrolling (Understanding the meaning of pipeline unrolling here)
     struct DivisibleK {};
     struct NotDivisibleK {};
     auto launch_k_iterations = [](const auto& func, int num_former_iters) {
@@ -195,6 +198,7 @@ fp8_gemm_kernel(float* scales_b, int* grouped_layout,
                         // Issue TMA A
                         auto& full_barrier = *full_barriers[s];
                         int k_idx = k_iter * kFullKOfAllStages + s * BLOCK_K;
+                        //* [jqruan] no offset in get_global_id by default
                         tma_copy(&tensor_map_a, reinterpret_cast<uint64_t*>(&full_barrier),
                                  smem_a[s], k_idx, scheduler.get_global_idx(shape_m, BLOCK_M, m_block_idx),
                                  num_tma_multicast_a);
