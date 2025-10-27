@@ -1,6 +1,10 @@
 #pragma once
 
+#include <memory>
+
 #include <torch/python.h>
+
+#include <c10/cuda/CUDAStream.h>
 
 #include "../../jit/compiler.hpp"
 #include "../../jit/device_runtime.hpp"
@@ -252,6 +256,142 @@ static void sm90_m_grouped_fp8_gemm_masked_1d2d(const torch::Tensor& a, const to
     const auto& code = SM90FP8Gemm1D2DRuntime::generate(args);
     const auto& runtime = compiler->build("sm90_fp8_m_grouped_gemm_masked_1d2d", code);
     SM90FP8Gemm1D2DRuntime::launch(runtime, args);
+}
+
+struct Sm90Fp8Gemm1D2DExecutableState {
+    int m = 0;
+    int n = 0;
+    int k = 0;
+    int num_groups = 1;
+    std::string compiled_dims;
+    std::optional<std::string> epilogue_type;
+
+    GemmConfig gemm_config;
+    LaunchArgs launch_args = LaunchArgs(1, 1);
+
+    torch::Tensor tensor_a;
+    torch::Tensor tensor_sfa;
+    torch::Tensor tensor_b;
+    torch::Tensor tensor_sfb;
+    torch::Tensor tensor_d;
+    torch::Tensor tensor_grouped_layout;
+
+    CUtensorMap tensor_map_a{};
+    CUtensorMap tensor_map_b{};
+    CUtensorMap tensor_map_d{};
+    CUtensorMap tensor_map_sfa{};
+
+    [[nodiscard]] SM90FP8Gemm1D2DRuntime::Args make_runtime_args() const {
+        return SM90FP8Gemm1D2DRuntime::Args{
+            .m = m,
+            .n = n,
+            .k = k,
+            .num_groups = num_groups,
+            .compiled_dims = compiled_dims,
+            .epilogue_type = epilogue_type,
+            .gemm_config = gemm_config,
+            .launch_args = launch_args,
+            .sfb = tensor_sfb.defined() ? tensor_sfb.data_ptr() : nullptr,
+            .grouped_layout = tensor_grouped_layout.defined() ? tensor_grouped_layout.data_ptr() : nullptr,
+            .tensor_map_a = tensor_map_a,
+            .tensor_map_b = tensor_map_b,
+            .tensor_map_d = tensor_map_d,
+            .tensor_map_sfa = tensor_map_sfa,
+        };
+    }
+};
+
+class Sm90Fp8Gemm1D2DExecutable {
+public:
+    Sm90Fp8Gemm1D2DExecutable(std::shared_ptr<KernelRuntime> runtime,
+                              std::shared_ptr<Sm90Fp8Gemm1D2DExecutableState> state):
+        runtime_(std::move(runtime)), state_(std::move(state)) {}
+
+    void run() const {
+        auto args = state_->make_runtime_args();
+        SM90FP8Gemm1D2DRuntime::launch(runtime_, args);
+    }
+
+    [[nodiscard]] const LaunchArgs& launch_args() const {
+        return state_->launch_args;
+    }
+
+private:
+    std::shared_ptr<KernelRuntime> runtime_;
+    std::shared_ptr<Sm90Fp8Gemm1D2DExecutableState> state_;
+};
+
+static std::shared_ptr<Sm90Fp8Gemm1D2DExecutable> prepare_sm90_m_grouped_fp8_gemm_masked_1d2d_handle(
+    const torch::Tensor& a, const torch::Tensor& sfa,
+    const torch::Tensor& b, const torch::Tensor& sfb,
+    const torch::Tensor& d, const torch::Tensor& masked_m,
+    const int& num_groups, const int& m, const int& n, const int& k,
+    const int& expected_m,
+    const cute::UMMA::Major& major_a, const cute::UMMA::Major& major_b,
+    const std::string& compiled_dims,
+    const int& sm_cap,
+    const std::optional<c10::cuda::CUDAStream>& user_stream) {
+    auto state = std::make_shared<Sm90Fp8Gemm1D2DExecutableState>();
+    state->m = m;
+    state->n = n;
+    state->k = align(k, 128);
+    state->num_groups = num_groups;
+    state->compiled_dims = compiled_dims;
+    state->tensor_a = a;
+    state->tensor_sfa = sfa;
+    state->tensor_b = b;
+    state->tensor_sfb = sfb;
+    state->tensor_d = d;
+    state->tensor_grouped_layout = masked_m;
+
+    const auto& config = get_best_config<SM90ArchSpec>(
+        GemmType::MGroupedMasked, KernelType::Kernel1D2D,
+        expected_m, n, k, num_groups, major_a, major_b,
+        torch::kFloat8_e4m3fn, d.scalar_type(), false,
+        sm_cap);
+    
+    printf("M_block size: %d, N_block size: %d, SM Used: %d\n",
+           config.block_m, config.block_n, config.num_sms);
+
+
+    DG_HOST_ASSERT(config.smem_config.swizzle_a_mode == config.block_k);
+    DG_HOST_ASSERT(config.smem_config.swizzle_b_mode == config.block_k);
+
+    const auto& tensor_map_a = make_tma_a_desc(major_a, a, m, k,
+        SM90ArchSpec::get_ab_load_block_m(config.multicast_config, config.block_m),
+        config.block_k,
+        static_cast<int>(a.stride(get_non_contiguous_dim(major_a))), num_groups,
+        config.smem_config.swizzle_a_mode);
+
+    const auto& tensor_map_b = make_tma_b_desc(major_b, b, n, k,
+        SM90ArchSpec::get_ab_load_block_n(config.multicast_config, config.block_n),
+        config.block_k,
+        static_cast<int>(b.stride(get_non_contiguous_dim(major_b))), num_groups,
+        config.smem_config.swizzle_b_mode);
+
+    const auto& tensor_map_d = make_tma_cd_desc(d, m, n,
+        SM90ArchSpec::get_cd_store_block_m(config.block_m),
+        SM90ArchSpec::get_cd_store_block_n(config.block_n),
+        static_cast<int>(d.stride(-2)), num_groups,
+        config.smem_config.swizzle_cd_mode);
+
+    const auto& tensor_map_sfa = make_tma_sf_desc(cute::UMMA::Major::MN, sfa, m, k,
+        config.block_m, config.block_k, num_groups, 0);
+
+    state->gemm_config = config;
+    state->launch_args = LaunchArgs(config.num_sms, config.thread_config.num_threads,
+                                    config.smem_config.smem_size,
+                                    config.multicast_config.num_multicast,
+                                    user_stream);
+    state->tensor_map_a = tensor_map_a;
+    state->tensor_map_b = tensor_map_b;
+    state->tensor_map_d = tensor_map_d;
+    state->tensor_map_sfa = tensor_map_sfa;
+
+    auto args = state->make_runtime_args();
+    const auto& code = SM90FP8Gemm1D2DRuntime::generate(args);
+    const auto& runtime = compiler->build("sm90_fp8_m_grouped_gemm_masked_1d2d", code);
+    return std::make_shared<Sm90Fp8Gemm1D2DExecutable>(runtime, state);
 }
 
 } // namespace deep_gemm

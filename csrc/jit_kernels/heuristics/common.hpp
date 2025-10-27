@@ -10,6 +10,8 @@ namespace deep_gemm {
 struct MulticastConfig {
     int num_multicast;
     bool is_multicast_on_a;
+    //* [jqruan] add default constructor
+    MulticastConfig(): num_multicast(1), is_multicast_on_a(false) {}
 
     MulticastConfig(const int& num_multicast, const bool& is_multicast_on_a):
         num_multicast(num_multicast), is_multicast_on_a(is_multicast_on_a) {
@@ -160,8 +162,18 @@ static GemmConfig get_best_config(const GemmType& gemm_type, const KernelType& k
     if (gemm_type == GemmType::MGroupedContiguous)
         block_ms = std::vector{get_mk_alignment_for_contiguous_layout()};
     if (gemm_type == GemmType::MGroupedMasked)  // Exclude 256 for performance
-        block_ms = std::vector{64, 128};
+        block_ms = std::vector{64, 128,256};
     const auto block_ns = ArchSpec::get_block_n_candidates(cd_dtype);
+
+    /*
+    std::vector<int> block_ns;
+    block_ns.reserve(((128 - 16) / 8 + 1) + 2);
+    for (int block_n = 16; block_n <= 128; block_n += 8)
+        block_ns.push_back(block_n);
+    block_ns.push_back(144);
+    block_ns.push_back(160);
+    */
+    
 
     // K block size is selected in a fixed manner
     const auto& block_k = 128 / static_cast<int>(c10::elementSize(ab_dtype));
@@ -213,6 +225,7 @@ static GemmConfig get_best_config(const GemmType& gemm_type, const KernelType& k
             }
         }
     }
+
     DG_HOST_ASSERT(best_block_m > 0 and best_block_n > 0);
 
     // Decide the number of TMA multicasts and whether broadcast on A

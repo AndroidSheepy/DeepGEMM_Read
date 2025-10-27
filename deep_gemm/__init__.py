@@ -42,7 +42,10 @@ from deep_gemm_cpp import (
     # Einsum kernels
     einsum,
     # Layout kernels
-    transform_sf_into_required_layout
+    transform_sf_into_required_layout,
+    # Low level executables
+    prepare_m_grouped_fp8_gemm_nt_masked,
+    Sm90Fp8Gemm1D2DHandle,
 )
 
 # Some alias for legacy supports
