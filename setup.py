@@ -27,6 +27,7 @@ class PostDevelopCommand(develop):
             dst_dir = f'{current_dir}/deep_gemm/include/{dirname}'
             assert os.path.exists(src_dir)
             if os.path.exists(dst_dir):
+                print(f'dst_dir:{dst_dir}')
                 assert os.path.islink(dst_dir)
                 os.unlink(dst_dir)
             os.symlink(src_dir, dst_dir, target_is_directory=True)

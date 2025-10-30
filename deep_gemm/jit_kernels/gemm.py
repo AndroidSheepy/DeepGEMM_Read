@@ -1,7 +1,7 @@
 import math
 import torch
 from functools import lru_cache
-from typing import Tuple
+from typing import Any, Dict, Optional, Tuple
 
 from ..jit import build
 from .runtime import (
@@ -73,13 +73,19 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
         Tuple[int, int, int, int, Tuple[int, bool], Tuple[int, int, int]]:
     if not is_grouped_contiguous:
         block_ms = (64, 128, ) + ((256, ) if not is_fp32_out else ())
+        
         #block_ms = (128,)  #todo modify here
+        # print("[jqruan] expected m: ", m)
+        '''
+        if m < 100:
+            block_ms = (64,)
+        '''
     else:  #* [jqruan] for contiguous only use 128
         block_ms = (get_m_alignment_for_contiguous_layout(), )
     block_ns = tuple(range(16, 129, 8)) + ((136, 152, ) if is_wgrad else (144, 160, ))
-
+    # block_ms = (64,)
+    # block_ns = (192,)
     # block_ns = (128,)  # todo AD-Hoc Code
-    
 
     # Avoid bank conflicts for FP32 output
     if is_fp32_out:
@@ -150,19 +156,103 @@ def get_best_configs(m: int, n: int, k: int, num_groups: int, num_sms: int,
     # NOTES: less L2 cache usage and less GPU frequency drop
     num_waves = get_num_waves(best_block_m, best_block_n)
     
-    print("[jqruan] block num: ",ceil_div(m, best_block_m) * ceil_div(n, best_block_n) * num_groups)
-    print("[jqruan] best block m: ",best_block_m, "best block n: ",best_block_n, "m: ",m,"n: ",n,"num_groups: ",num_groups)
-    print("[jqruan] wave num: ",num_waves)
+    #print("[jqruan] block num: ",ceil_div(m, best_block_m) * ceil_div(n, best_block_n) * num_groups)
+    #print("[jqruan] best block m: ",best_block_m, "best block n: ",best_block_n, "m: ",m,"n: ",n,"num_groups: ",num_groups)
+    #print("[jqruan] wave num: ",num_waves)
 
     num_min_sms = ceil_div(ceil_div(m, best_block_m) * ceil_div(n, best_block_n) * num_groups, num_waves)
     num_min_sms = ceil_div(num_min_sms, best_tma_multicast_config[0]) * best_tma_multicast_config[0]
     assert num_min_sms <= num_sms
 
-    print("[jqruan] sm_uesd: ", num_min_sms)
-    print("[jqruan] best_memory config: ", best_smem_config)
+    #print("[jqruan] sm_uesd: ", num_min_sms)
+    #print("[jqruan] best_memory config: ", best_smem_config)
 
 
     return num_min_sms, best_block_m, best_block_n, best_num_stages, best_tma_multicast_config, best_smem_config
+
+
+def prepare_gemm_fp8_fp8_bf16_nt_runtime(
+        lhs: Tuple[torch.Tensor, torch.Tensor],
+        rhs: Tuple[torch.Tensor, torch.Tensor],
+        out: torch.Tensor,
+        *,
+        num_sms_override: Optional[int] = None,
+        stream: Optional[torch.cuda.Stream] = None,
+) -> Tuple[Optional[FP8GemmRuntime], Dict[str, Any]]:
+    """Compile the FP8 GEMM kernel and return the runtime plus call kwargs."""
+    lhs_tensor, lhs_scales = lhs
+    rhs_tensor, rhs_scales = rhs
+    m, k = lhs_tensor.shape
+    n, k_rhs = rhs_tensor.shape
+    m_out, n_out = out.shape
+
+    assert m == m_out and n == n_out and k == k_rhs
+    assert n > 0 and k > 0
+    assert lhs_scales.shape == (m, ceil_div(k, 128))
+    assert rhs_scales.shape == (ceil_div(n, 128), ceil_div(k, 128))
+    assert lhs_tensor.dtype == torch.float8_e4m3fn and lhs_scales.dtype == torch.float32
+    assert rhs_tensor.dtype == torch.float8_e4m3fn and rhs_scales.dtype == torch.float32
+    assert out.dtype == torch.bfloat16
+    assert lhs_tensor.stride(1) == 1 and out.stride(1) == 1 and rhs_tensor.stride(1) == 1
+
+    lhs_scales = get_col_major_tma_aligned_tensor(lhs_scales)
+    assert rhs_scales.is_contiguous()
+
+    if m == 0:
+        runtime_stream = stream or torch.cuda.current_stream()
+        kwargs: Dict[str, Any] = {
+            'STREAM': runtime_stream.cuda_stream,
+        }
+        return None, kwargs
+
+    aligned_k = ceil_div(k, 128) * 128
+
+    num_sms_input = num_sms_override if num_sms_override is not None else get_num_sms()
+    num_sms, block_m, block_n, num_stages, tma_multicast_config, smem_config = get_best_configs(
+        m, n, k, 1, num_sms_input)
+    print(f'block_m:{block_m}, block_n:{block_n}, sm_num:{num_sms}')
+    if num_sms_override is not None:
+        assert num_sms_override > 0, 'num_sms_override must be positive'
+        # num_sms = max(num_sms, num_sms_override)
+
+    block_k = 128
+    num_tma_threads = 128
+    num_math_threads_per_group = 128
+
+    tensor_map_a = make_2d_tma_a_desc(GemmType.Normal, lhs_tensor, m, k, lhs_tensor.stride(0), block_m, block_k, 1)
+    tensor_map_b = make_2d_tma_b_desc(GemmType.Normal, rhs_tensor, n, k, rhs_tensor.stride(0), block_n, block_k, 1)
+    tensor_map_d = make_2d_tma_d_desc(GemmType.Normal, out, m, n, out.stride(0), block_m, block_n, 1, smem_config[1])
+    tensor_map_scales_a = make_2d_tma_scales_desc(GemmType.Normal, lhs_scales, m, k, block_m, block_k, 1)
+
+    runtime_stream = stream or torch.cuda.current_stream()
+
+    kwargs: Dict[str, Any] = {
+        'GEMM_TYPE': GemmType.Normal,
+        'NUM_TMA_THREADS': num_tma_threads,
+        'NUM_MATH_THREADS_PER_GROUP': num_math_threads_per_group,
+        'M': m, 'N': n, 'K': aligned_k,
+        'NUM_GROUPS': 1,
+        'BLOCK_M': block_m, 'BLOCK_N': block_n, 'BLOCK_K': block_k,
+        'SWIZZLE_D_MODE': smem_config[1],
+        'BLOCK_N_PADDING': smem_config[2],
+        'NUM_STAGES': num_stages,
+        'NUM_TMA_MULTICAST': tma_multicast_config[0],
+        'IS_TMA_MULTICAST_ON_A': tma_multicast_config[1],
+        'SCALES_B': rhs_scales,
+        'GROUPED_LAYOUT': torch.empty(0, dtype=torch.int32, device=out.device),
+        'NUM_SMS': num_sms,
+        'SMEM_SIZE': smem_config[0],
+        'TENSOR_MAP_A': tensor_map_a,
+        'TENSOR_MAP_B': tensor_map_b,
+        'TENSOR_MAP_SCALES_A': tensor_map_scales_a,
+        'TENSOR_MAP_D': tensor_map_d,
+        'STREAM': runtime_stream.cuda_stream,
+        'DEVICE_INDEX': out.device.index,
+    }
+
+    code = FP8GemmRuntime.generate(kwargs)
+    runtime = build('gemm_fp8_fp8_bf16_nt', code, FP8GemmRuntime, kwargs)
+    return runtime, kwargs
 
 
 def gemm_fp8_fp8_bf16_nt(lhs: Tuple[torch.Tensor, torch.Tensor],

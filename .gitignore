@@ -5,6 +5,14 @@ build
 dist
 *.egg-info
 *.pyc
+*.nsys-rep
+*.ncu-rep
+*.log
+*.out
+*.csv
+*.xlsx
+*.png
+
 
 # Third-party links created by `setup.py develop`
 deep_gemm/include/cute
