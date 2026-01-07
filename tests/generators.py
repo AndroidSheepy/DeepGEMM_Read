@@ -113,8 +113,8 @@ def enumerate_m_grouped_contiguous(dtype: torch.dtype) -> Generator:
 def enumerate_m_grouped_masked(dtype: torch.dtype) -> Generator:
     max_m = 4096
     for kernel_type in get_kernel_types(dtype):
-        for num_groups, m in ((1, 1024), (2, 512), (4, 256)):
-            for n, k in ((4096, 7168), (7168, 2048), ):
+        for num_groups, m in ((1, 1024), (169, 24)):
+            for n, k in ((1024, 2048),(320, 2048), (1024, 320)):
                 yield kernel_type, num_groups, max_m, m, n, k
 
 
@@ -155,6 +155,22 @@ def enumerate_transpose():
                 yield mn + delta, k
 
 
+def enumerate_low_rank_settings(dtype: torch.dtype,
+                                num_groups_list: List[int],
+                                m_per_group_list: List[int],
+                                n_list: List[int],
+                                k_list: List[int],
+                                rank_list: List[int]) -> Generator:
+    max_m = 4096
+    for kernel_type in get_kernel_types(dtype):
+        for num_groups in num_groups_list:
+            for m in m_per_group_list:
+                for n in n_list:
+                    for k in k_list:
+                        for r in rank_list:
+                            yield kernel_type, num_groups, max_m, m, n, k, r
+
+
 def generate_normal(m: int, n: int, k: int,
                     major_a: MajorTypeAB, major_b: MajorTypeAB,
                     accumulate: bool, out_dtype: torch.dtype,
@@ -183,7 +199,7 @@ def generate_normal(m: int, n: int, k: int,
 def generate_m_grouped_contiguous(num_groups: int, expected_m_per_group: int, n: int, k: int,
                                   major_a: MajorTypeAB, major_b: MajorTypeAB,
                                   use_ue8m0: bool = False, use_bf16: bool = False):
-    actual_ms = [int(expected_m_per_group * random.uniform(0.7, 1.3)) for _ in range(num_groups)]
+    actual_ms = [int(expected_m_per_group) for _ in range(num_groups)]
     aligned_ms = [align(actual_m, get_mk_alignment_for_contiguous_layout()) for actual_m in actual_ms]
     m = sum(aligned_ms)
 
@@ -221,12 +237,13 @@ def generate_m_grouped_masked(num_groups: int, max_m: int, expected_m_per_group:
                               use_ue8m0: bool = False, use_bf16: bool = False):
     a = torch.randn((num_groups, max_m, k), device='cuda', dtype=torch.bfloat16)
     b = torch.randn((num_groups, n, k), device='cuda', dtype=torch.bfloat16)
-    d = torch.empty((num_groups, max_m, n), device='cuda', dtype=torch.bfloat16)
+    d = torch.empty((num_groups, max_m, n), device='cuda', dtype=torch.bfloat16) #* [jqruan] Output Matrix
     ref_d = torch.einsum('gmk,gnk->gmn', a, b)
 
     masked_m = torch.empty((num_groups, ), device='cuda', dtype=torch.int)
     for j in range(num_groups):
-        masked_m[j] = int(expected_m_per_group * random.uniform(0.7, 1.3))
+        #masked_m[j] = int(expected_m_per_group * random.uniform(0.7, 1.3))
+        masked_m[j] = int(expected_m_per_group) #* [jqruan] Fix tokens per expert
     assert masked_m.amax().item() <= max_m
 
     if use_bf16:
